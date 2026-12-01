@@ -2,173 +2,303 @@ import json
 import os
 import re
 import smtplib
-import time
-from datetime import datetime
-from email.message import EmailMessage
-from pathlib import Path
-from urllib.parse import urljoin
+from datetime import datetime, timedelta, timezone
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+from urllib.request import Request, urlopen
+from playwright.sync_api import sync_playwright
 
-import requests
-from bs4 import BeautifulSoup
+# --- PARAMÈTRES DE TA RECHERCHE TEN'UP ---
+VILLE = "Clamart"
+LAT = "48.796102"
+LNG = "2.25475"
+DISTANCE_KM = 30
+CATEGORIES_AGE = "160"   # 15/16 ans
+CLASSEMENTS = "120"      # Classement 30
+JOURS_GLISSANTS = 180    # 6 mois glissants
+MAX_PAGES = 10
 
-BASE = "https://www.123tennis.fr"
-DEPS = os.getenv("DEPARTEMENTS", "92,91,78,75,94").split(",")
-MAX_PAGES = 15
-FILTRE = os.getenv("FILTRE", "")
-FICHIER = Path("alertes_tournois.json")
-UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-UA += "AppleWebKit/537.36 (KHTML, like Gecko) "
-UA += "Chrome/124.0 Safari/537.36"
+FICHIER_TOURNOIS = "tournois.json"
+FICHIER_MEMOIRE = "seen_tournois.json"
 
+GMAIL_USER = os.environ.get("GMAIL_USER", "")
+GMAIL_APP_PASSWORD = os.environ.get("GMAIL_APP_PASSWORD", "")
+NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "")  # Optionnel : canal app iPhone ntfy
 
-def log(msg):
-    print(msg, flush=True)
-
-
-def telecharger(session, url):
-    for essai in range(3):
-        try:
-            r = session.get(url, timeout=20)
-            r.raise_for_status()
-            return r.text
-        except Exception as e:
-            log("Erreur " + url + " : " + str(e)[:150])
-            time.sleep(3 * (essai + 1))
-    return None
+MOIS_FR = [
+    "janv.", "févr.", "mars", "avr.", "mai", "juin",
+    "juil.", "août", "sept.", "oct.", "nov.", "déc."
+]
 
 
-def extraire(html, url_page):
-    soup = BeautifulSoup(html, "html.parser")
-    trouves = {}
-    for a in soup.find_all("a", href=True):
-        href = a["href"]
-        bas = href.lower()
-        if "tournoi" not in bas:
-            continue
-        if "departement" in bas or "page=" in bas:
-            continue
-        if not re.search(r"\d{3,}", href):
-            continue
-        url = urljoin(url_page, href).split("#")[0]
-        noeud = a
-        for _ in range(4):
-            p = noeud.parent
-            if p is None:
+def construire_url(page_num: int) -> str:
+    aujourd_hui = datetime.now(timezone.utc)
+    debut = aujourd_hui.strftime("%Y-%m-%d")
+    fin = (aujourd_hui + timedelta(days=JOURS_GLISSANTS)).strftime("%Y-%m-%d")
+    return (
+        "https://tenup.fft.fr/recherche/tournois/resultats"
+        f"?searchType=ville&pratique=TENNIS&ville={VILLE}&lat={LAT}&lng={LNG}"
+        f"&distance={DISTANCE_KM}&dateDebut={debut}&dateFin={fin}"
+        f"&utiliserMesDonnees=false&categoriesAge={CATEGORIES_AGE}"
+        f"&classements={CLASSEMENTS}&sort=DISTANCE&page={page_num}"
+    )
+
+
+def convertir_date_fr(date_fr: str) -> str:
+    jour, mois, annee = date_fr.split("/")
+    return f"{annee}-{mois}-{jour}"
+
+
+def estimer_minutes(distance_txt: str) -> tuple[int, float]:
+    match = re.search(r"(\d+(?:[.,]\d+)?)\s*(km|m)\b", distance_txt, re.IGNORECASE)
+    if not match:
+        return 25, 0.0
+    valeur = float(match.group(1).replace(",", "."))
+    unite = match.group(2).lower()
+    dist_km = valeur / 1000.0 if unite == "m" else valeur
+    mins = max(5, round(dist_km * 1.8 + 5))
+    return mins, round(dist_km, 1)
+
+
+def detecter_format(titre: str) -> str:
+    t = titre.upper()
+    if "TMC" in t:
+        return "TMC"
+    if "OPEN" in t:
+        return "Open"
+    if "GALAXIE" in t or "VERT" in t:
+        return "Galaxie"
+    return "Tournoi"
+
+
+def scraper_tenup() -> list[dict]:
+    tournois = {}
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context(
+            locale="fr-FR",
+            viewport={"width": 1280, "height": 900},
+            user_agent=(
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            ),
+        )
+        page = context.new_page()
+
+        for num_page in range(1, MAX_PAGES + 1):
+            url = construire_url(num_page)
+            print(f"Chargement page {num_page}...")
+            page.goto(url, wait_until="domcontentloaded", timeout=60000)
+
+            try:
+                page.wait_for_selector('a[href*="/tournoi/"]', timeout=45000)
+            except Exception:
+                print(f"Fin des résultats à la page {num_page}.")
                 break
-            if len(p.get_text(" ", strip=True)) > 500:
+
+            page.wait_for_timeout(1500)
+            cartes = page.locator('a[href*="/tournoi/"]').all()
+            nouveaux_sur_page = 0
+
+            for carte in cartes:
+                href = carte.get_attribute("href") or ""
+                match_id = re.search(r"/tournoi/(\d+)", href)
+                if not match_id:
+                    continue
+
+                tid = f"tenup_{match_id.group(1)}"
+                if tid in tournois:
+                    continue
+
+                lignes = [l.strip() for l in carte.inner_text().splitlines() if l.strip()]
+                if not lignes:
+                    continue
+
+                titre = lignes[0]
+                distance_txt = next(
+                    (l for l in lignes if re.search(r"^\d+(?:[.,]\d+)?\s*(?:km|m)$", l, re.I)),
+                    ""
+                )
+                dates_txt = next(
+                    (l for l in lignes if re.search(r"\d{2}/\d{2}/\d{4}", l)),
+                    ""
+                )
+
+                autres = [
+                    l for l in lignes[1:]
+                    if l not in {distance_txt, dates_txt} and len(l) > 1
+                ]
+                ville = autres[0].title() if len(autres) >= 1 else "Île-de-France"
+                club = autres[1] if len(autres) >= 2 else ville
+
+                dates_trouvees = re.findall(r"\d{2}/\d{2}/\d{4}", dates_txt)
+                if dates_trouvees:
+                    start = convertir_date_fr(dates_trouvees[0])
+                    end = convertir_date_fr(dates_trouvees[-1])
+                else:
+                    start = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+                    end = start
+
+                mins, dist_km = estimer_minutes(distance_txt)
+                lien_complet = href if href.startswith("http") else f"https://tenup.fft.fr{href}"
+
+                tournois[tid] = {
+                    "id": tid,
+                    "name": titre,
+                    "club": club,
+                    "city": ville,
+                    "mins": mins,
+                    "start": start,
+                    "end": end,
+                    "month": start[:7],
+                    "cat": "15/16",
+                    "surface": "Dur / Terre",
+                    "format": detecter_format(titre),
+                    "url": lien_complet.split("?")[0],
+                    "notes": f"{distance_txt or f'{dist_km} km'} • Ajouté automatiquement par le robot (Ten'Up)",
+                    "dates_fr": dates_txt,
+                    "distance_fr": distance_txt,
+                }
+                nouveaux_sur_page += 1
+
+            print(f"Page {num_page} : {nouveaux_sur_page} tournoi(s) trouvé(s).")
+            if nouveaux_sur_page == 0:
                 break
-            noeud = p
-        texte = " ".join(noeud.get_text(" ", strip=True).split())
-        titre = " ".join(a.get_text(" ", strip=True).split())
-        if FILTRE and not re.search(FILTRE, texte, re.I):
-            continue
-        trouves[url] = {
-            "titre": titre or texte[:100],
-            "texte": texte[:300],
-            "url": url,
-        }
-    return trouves
+
+        browser.close()
+
+    return list(tournois.values())
 
 
-def envoyer_mail(sujet, corps):
-    user = os.getenv("GMAIL_USER")
-    mdp = os.getenv("GMAIL_APP_PASSWORD", "").replace(" ", "")
-    if not user or not mdp:
-        log("Secrets Gmail manquants")
-        return False
-    try:
-        msg = EmailMessage()
-        msg["Subject"] = sujet
-        msg["From"] = user
-        msg["To"] = user
-        msg.set_content(corps)
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as s:
-            s.login(user, mdp)
-            s.send_message(msg)
-        log("Email envoye : " + sujet)
-        return True
-    except Exception as e:
-        log("Email impossible : " + str(e))
-        return False
+def envoyer_email(nouveaux: list[dict]):
+    if not GMAIL_USER or not GMAIL_APP_PASSWORD:
+        print("Secrets Gmail manquants : e-mail ignoré.")
+        return
+
+    lignes_html = []
+    for t in nouveaux:
+        lignes_html.append(f"""
+        <tr>
+          <td style="padding:12px 8px;border-bottom:1px solid #e5e7eb;">
+            <a href="{t['url']}" style="color:#1d4ed8;font-weight:bold;text-decoration:none;font-size:15px;">
+              {t['name']}
+            </a><br>
+            <span style="color:#4b5563;font-size:12px;">
+              {t['club']} — {t['city']} • <strong>{t.get('distance_fr') or f"{t['mins']} min"}</strong>
+            </span>
+          </td>
+          <td style="padding:12px 8px;border-bottom:1px solid #e5e7eb;color:#111827;font-size:13px;white-space:nowrap;">
+            {t.get('dates_fr') or t['start']}
+          </td>
+        </tr>
+        """)
+
+    html = f"""
+    <div style="font-family:Arial,sans-serif;max-width:650px;margin:auto;color:#111827;">
+      <h2 style="margin-bottom:4px;">{len(nouveaux)} nouveau(x) tournoi(s)</h2>
+      <p style="color:#6b7280;font-size:13px;margin-top:0;">
+        {VILLE} • {DISTANCE_KM} km • 6 mois glissants • Simple Messieurs • 15/16 ans (Classement 30)
+      </p>
+      <table style="width:100%;border-collapse:collapse;margin-top:16px;">
+        {''.join(lignes_html)}
+      </table>
+      <p style="margin-top:18px;">
+        <a href="{construire_url(1)}" style="color:#1d4ed8;font-size:13px;">Ouvrir Ten'Up</a>
+      </p>
+    </div>
+    """
+
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = f"Ten'Up — {len(nouveaux)} nouveau(x) tournoi(s)"
+    msg["From"] = GMAIL_USER
+    msg["To"] = GMAIL_USER
+    msg.attach(MIMEText(html, "html", "utf-8"))
+
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+        server.login(GMAIL_USER, GMAIL_APP_PASSWORD)
+        server.send_message(msg)
+    print("E-mail de notification envoyé !")
 
 
-def charger():
-    if FICHIER.exists():
-        try:
-            return json.loads(FICHIER.read_text(encoding="utf-8"))
-        except Exception:
-            log("Fichier illisible, base vide")
-    return {"tournois": {}, "echecs": 0}
-
-
-def sauver(etat):
-    etat["maj"] = datetime.now().isoformat(timespec="seconds")
-    texte = json.dumps(etat, ensure_ascii=False, indent=2)
-    FICHIER.write_text(texte, encoding="utf-8")
+def envoyer_push(nouveaux: list[dict]):
+    if not NTFY_TOPIC:
+        return
+    corps = "\n".join(
+        f"• {t['name']} ({t.get('distance_fr', '')}) — {t.get('dates_fr', t['start'])}"
+        for t in nouveaux[:5]
+    )
+    req = Request(
+        f"https://ntfy.sh/{NTFY_TOPIC}",
+        data=corps.encode("utf-8"),
+        headers={"Title": f"TennisTrack : {len(nouveaux)} nouveau(x) tournoi(s)".encode("utf-8")},
+        method="POST",
+    )
+    urlopen(req, timeout=15)
+    print("Notification Push envoyée !")
 
 
 def main():
-    log("Debut du script")
-    premier = not FICHIER.exists()
-    etat = charger()
-    session = requests.Session()
-    session.headers["User-Agent"] = UA
-    session.headers["Accept-Language"] = "fr-FR,fr;q=0.9"
+    tournois_tenup = scraper_tenup()
+    print(f"Total Ten'Up récupéré : {len(tournois_tenup)} tournoi(s).")
 
-    trouves = {}
-    pages_ok = 0
-    for dep in DEPS:
-        for page in range(1, MAX_PAGES + 1):
-            url = BASE + "/tournois-tennis-departement-" + dep.strip() + ".html"
-            if page > 1:
-                url += "?page=" + str(page)
-            html = telecharger(session, url)
-            if html is None:
-                break
-            pages_ok += 1
-            sur_page = extraire(html, url)
-            if not any(u not in trouves for u in sur_page):
-                break
-            trouves.update(sur_page)
-            time.sleep(1.5)
-
-    log(str(pages_ok) + " page(s) lue(s), " + str(len(trouves)) + " tournoi(s)")
-
-    if not trouves:
-        etat["echecs"] = etat.get("echecs", 0) + 1
-        log("Rien recupere (site bloque ou change). Donnees conservees.")
-        if etat["echecs"] == 3:
-            envoyer_mail("Suivi tournois : probleme", "3 echecs de suite.")
-        sauver(etat)
+    if not tournois_tenup:
+        print("Aucun tournoi récupéré : arrêt sans écraser tournois.json.")
         return
 
-    etat["echecs"] = 0
-    connus = etat["tournois"]
-    nouveaux = [t for u, t in trouves.items() if u not in connus]
-    date = datetime.now().strftime("%Y-%m-%d")
+    # Conserve les tournois manuels existants (hors anciens auto_ / tenup_)
+    tournois_manuels = []
+    if os.path.exists(FICHIER_TOURNOIS):
+        try:
+            with open(FICHIER_TOURNOIS, "r", encoding="utf-8") as f:
+                ancien = json.load(f)
+            for t in ancien.get("tournois", []):
+                tid = str(t.get("id", ""))
+                if not tid.startswith("auto_") and not tid.startswith("tenup_"):
+                    tournois_manuels.append(t)
+        except Exception as e:
+            print(f"Lecture ancien tournois.json ignorée : {e}")
 
-    if premier:
-        for t in trouves.values():
-            t["vu_le"] = date
-        connus.update(trouves)
-        n = str(len(trouves))
-        envoyer_mail("Suivi des tournois active", n + " tournois en base.")
+    # Nettoyage des clés internes avant écriture dans tournois.json
+    tournois_propres = []
+    for t in tournois_tenup:
+        copie = {k: v for k, v in t.items() if k not in {"dates_fr", "distance_fr"}}
+        tournois_propres.append(copie)
+
+    now = datetime.now(timezone.utc)
+    updated_label = f"{now.day:02d} {MOIS_FR[now.month - 1]} {now.year}"
+
+    payload = {
+        "updated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "updated_label": updated_label,
+        "source": "Base vérifiée + Robot automatique Ten'Up",
+        "tournois": tournois_manuels + tournois_propres,
+    }
+    with open(FICHIER_TOURNOIS, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=2)
+
+    # Détection des nouveautés
+    premier_lancement = not os.path.exists(FICHIER_MEMOIRE)
+    deja_vus = set()
+    if not premier_lancement:
+        with open(FICHIER_MEMOIRE, "r", encoding="utf-8") as f:
+            deja_vus = set(json.load(f))
+
+    nouveaux = [t for t in tournois_tenup if t["id"] not in deja_vus]
+
+    tous_ids = sorted(deja_vus.union(t["id"] for t in tournois_tenup))
+    with open(FICHIER_MEMOIRE, "w", encoding="utf-8") as f:
+        json.dump(tous_ids, f, ensure_ascii=False, indent=2)
+
+    if premier_lancement:
+        print(f"Initialisation terminée : {len(tournois_tenup)} tournois enregistrés.")
     elif nouveaux:
-        blocs = []
-        for t in nouveaux:
-            blocs.append(t["titre"] + "\n" + t["texte"] + "\n" + t["url"])
-        sujet = str(len(nouveaux)) + " nouveau(x) tournoi(s)"
-        if envoyer_mail(sujet, "\n\n".join(blocs)):
-            for t in nouveaux:
-                t["vu_le"] = date
-                connus[t["url"]] = t
+        print(f"{len(nouveaux)} nouveau(x) tournoi(s) détecté(s) !")
+        envoyer_email(nouveaux)
+        envoyer_push(nouveaux)
     else:
-        log("Aucun nouveau tournoi")
-    sauver(etat)
+        print("Aucun nouveau tournoi depuis le dernier passage.")
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except Exception as e:
-        log("Erreur inattendue : " + str(e))
+    main()
