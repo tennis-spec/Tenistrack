@@ -21,9 +21,10 @@ MAX_PAGES = 10
 FICHIER_TOURNOIS = "tournois.json"
 FICHIER_MEMOIRE = "seen_tournois.json"
 
-GMAIL_USER = os.environ.get("GMAIL_USER", "")
-GMAIL_APP_PASSWORD = os.environ.get("GMAIL_APP_PASSWORD", "")
-NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "")  # Optionnel : canal app iPhone ntfy
+# Nettoyage automatique des espaces et retours à la ligne invisibles
+GMAIL_USER = os.environ.get("GMAIL_USER", "").strip()
+GMAIL_APP_PASSWORD = "".join(os.environ.get("GMAIL_APP_PASSWORD", "").split())
+NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "").strip()
 
 MOIS_FR = [
     "janv.", "févr.", "mars", "avr.", "mai", "juin",
@@ -215,14 +216,24 @@ def envoyer_email(nouveaux: list[dict]):
     msg["To"] = GMAIL_USER
     msg.attach(MIMEText(html, "html", "utf-8"))
 
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
-        server.login(GMAIL_USER, GMAIL_APP_PASSWORD)
-        server.send_message(msg)
+    try:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=20) as server:
+            server.login(GMAIL_USER, GMAIL_APP_PASSWORD)
+            server.send_message(msg)
+    except smtplib.SMTPServerDisconnected:
+        with smtplib.SMTP("smtp.gmail.com", 587, timeout=20) as server:
+            server.ehlo()
+            server.starttls()
+            server.ehlo()
+            server.login(GMAIL_USER, GMAIL_APP_PASSWORD)
+            server.send_message(msg)
+
     print("E-mail de notification envoyé !")
 
 
 def envoyer_push(nouveaux: list[dict]):
     if not NTFY_TOPIC:
+        print("Secret NTFY_TOPIC absent : notification push ignorée.")
         return
     corps = "\n".join(
         f"• {t['name']} ({t.get('distance_fr', '')}) — {t.get('dates_fr', t['start'])}"
@@ -235,7 +246,7 @@ def envoyer_push(nouveaux: list[dict]):
         method="POST",
     )
     urlopen(req, timeout=15)
-    print("Notification Push envoyée !")
+    print("Notification Push ntfy envoyée !")
 
 
 def main():
@@ -246,7 +257,6 @@ def main():
         print("Aucun tournoi récupéré : arrêt sans écraser tournois.json.")
         return
 
-    # Conserve les tournois manuels existants (hors anciens auto_ / tenup_)
     tournois_manuels = []
     if os.path.exists(FICHIER_TOURNOIS):
         try:
@@ -259,11 +269,10 @@ def main():
         except Exception as e:
             print(f"Lecture ancien tournois.json ignorée : {e}")
 
-    # Nettoyage des clés internes avant écriture dans tournois.json
-    tournois_propres = []
-    for t in tournois_tenup:
-        copie = {k: v for k, v in t.items() if k not in {"dates_fr", "distance_fr"}}
-        tournois_propres.append(copie)
+    tournois_propres = [
+        {k: v for k, v in t.items() if k not in {"dates_fr", "distance_fr"}}
+        for t in tournois_tenup
+    ]
 
     now = datetime.now(timezone.utc)
     updated_label = f"{now.day:02d} {MOIS_FR[now.month - 1]} {now.year}"
@@ -277,7 +286,6 @@ def main():
     with open(FICHIER_TOURNOIS, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
 
-    # Détection des nouveautés
     premier_lancement = not os.path.exists(FICHIER_MEMOIRE)
     deja_vus = set()
     if not premier_lancement:
@@ -294,8 +302,14 @@ def main():
         print(f"Initialisation terminée : {len(tournois_tenup)} tournois enregistrés.")
     elif nouveaux:
         print(f"{len(nouveaux)} nouveau(x) tournoi(s) détecté(s) !")
-        envoyer_email(nouveaux)
-        envoyer_push(nouveaux)
+        try:
+            envoyer_email(nouveaux)
+        except Exception as e:
+            print(f"Erreur envoi e-mail (vérifie GMAIL_USER / GMAIL_APP_PASSWORD) : {e}")
+        try:
+            envoyer_push(nouveaux)
+        except Exception as e:
+            print(f"Erreur envoi push ntfy : {e}")
     else:
         print("Aucun nouveau tournoi depuis le dernier passage.")
 
