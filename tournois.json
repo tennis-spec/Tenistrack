@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-01T16:46:55Z",
+  "updated_at": "2026-12-01T19:42:51Z",
   "updated_label": "01 déc. 2026",
   "source": "Base vérifiée + Robot automatique Ten'Up",
   "tournois": [
@@ -709,21 +709,6 @@
       "notes": "0.0 km • Ajouté automatiquement par le robot (Ten'Up)"
     },
     {
-      "id": "tenup_321673",
-      "name": "TOURNOI JOURNÉE ASMINORANGE JANVIER 1",
-      "club": "Île-de-France",
-      "city": "Île-de-France",
-      "mins": 25,
-      "start": "2026-12-01",
-      "end": "2026-12-01",
-      "month": "2026-12",
-      "cat": "15/16",
-      "surface": "Dur / Terre",
-      "format": "Tournoi",
-      "url": "https://tenup.fft.fr/tournoi/321673",
-      "notes": "0.0 km • Ajouté automatiquement par le robot (Ten'Up)"
-    },
-    {
       "id": "tenup_321665",
       "name": "TOURNOI JEUNE ASMINORANGE HIVER BIS",
       "club": "Île-de-France",
@@ -739,6 +724,21 @@
       "notes": "0.0 km • Ajouté automatiquement par le robot (Ten'Up)"
     },
     {
+      "id": "tenup_321673",
+      "name": "TOURNOI JOURNÉE ASMINORANGE JANVIER 1",
+      "club": "Île-de-France",
+      "city": "Île-de-France",
+      "mins": 25,
+      "start": "2026-12-01",
+      "end": "2026-12-01",
+      "month": "2026-12",
+      "cat": "15/16",
+      "surface": "Dur / Terre",
+      "format": "Tournoi",
+      "url": "https://tenup.fft.fr/tournoi/321673",
+      "notes": "0.0 km • Ajouté automatiquement par le robot (Ten'Up)"
+    },
+    {
       "id": "tenup_311409",
       "name": "AMIOT-COLOMBES-OPEN 11/12-15/16 ET 17/18 ANS - TOURNOI JEUNES",
       "club": "Île-de-France",
@@ -751,36 +751,6 @@
       "surface": "Dur / Terre",
       "format": "Open",
       "url": "https://tenup.fft.fr/tournoi/311409",
-      "notes": "0.0 km • Ajouté automatiquement par le robot (Ten'Up)"
-    },
-    {
-      "id": "tenup_319792",
-      "name": "TOURNOI OPEN JEUNES",
-      "club": "Île-de-France",
-      "city": "Île-de-France",
-      "mins": 25,
-      "start": "2026-12-01",
-      "end": "2026-12-01",
-      "month": "2026-12",
-      "cat": "15/16",
-      "surface": "Dur / Terre",
-      "format": "Open",
-      "url": "https://tenup.fft.fr/tournoi/319792",
-      "notes": "0.0 km • Ajouté automatiquement par le robot (Ten'Up)"
-    },
-    {
-      "id": "tenup_317766",
-      "name": "AS PYRAMIDES - TOURNOI OPEN JEUNES",
-      "club": "Île-de-France",
-      "city": "Île-de-France",
-      "mins": 25,
-      "start": "2026-12-01",
-      "end": "2026-12-01",
-      "month": "2026-12",
-      "cat": "15/16",
-      "surface": "Dur / Terre",
-      "format": "Open",
-      "url": "https://tenup.fft.fr/tournoi/317766",
       "notes": "0.0 km • Ajouté automatiquement par le robot (Ten'Up)"
     },
     {
@@ -811,6 +781,36 @@
       "surface": "Dur / Terre",
       "format": "Open",
       "url": "https://tenup.fft.fr/tournoi/319797",
+      "notes": "0.0 km • Ajouté automatiquement par le robot (Ten'Up)"
+    },
+    {
+      "id": "tenup_319792",
+      "name": "TOURNOI OPEN JEUNES",
+      "club": "Île-de-France",
+      "city": "Île-de-France",
+      "mins": 25,
+      "start": "2026-12-01",
+      "end": "2026-12-01",
+      "month": "2026-12",
+      "cat": "15/16",
+      "surface": "Dur / Terre",
+      "format": "Open",
+      "url": "https://tenup.fft.fr/tournoi/319792",
+      "notes": "0.0 km • Ajouté automatiquement par le robot (Ten'Up)"
+    },
+    {
+      "id": "tenup_317766",
+      "name": "AS PYRAMIDES - TOURNOI OPEN JEUNES",
+      "club": "Île-de-France",
+      "city": "Île-de-France",
+      "mins": 25,
+      "start": "2026-12-01",
+      "end": "2026-12-01",
+      "month": "2026-12",
+      "cat": "15/16",
+      "surface": "Dur / Terre",
+      "format": "Open",
+      "url": "https://tenup.fft.fr/tournoi/317766",
       "notes": "0.0 km • Ajouté automatiquement par le robot (Ten'Up)"
     },
     {
@@ -964,6 +964,21 @@
       "notes": "0.0 km • Ajouté automatiquement par le robot (Ten'Up)"
     },
     {
+      "id": "tenup_315800",
+      "name": "TCSM - OPEN AVRIL ADULTES & JEUNES",
+      "club": "Île-de-France",
+      "city": "Île-de-France",
+      "mins": 25,
+      "start": "2026-12-01",
+      "end": "2026-12-01",
+      "month": "2026-12",
+      "cat": "15/16",
+      "surface": "Dur / Terre",
+      "format": "Open",
+      "url": "https://tenup.fft.fr/tournoi/315800",
+      "notes": "0.0 km • Ajouté automatiquement par le robot (Ten'Up)"
+    },
+    {
       "id": "tenup_314800",
       "name": "TCSM - OPEN JANVIER ADULTES & JEUNES",
       "club": "Île-de-France",
@@ -976,21 +991,6 @@
       "surface": "Dur / Terre",
       "format": "Open",
       "url": "https://tenup.fft.fr/tournoi/314800",
-      "notes": "0.0 km • Ajouté automatiquement par le robot (Ten'Up)"
-    },
-    {
-      "id": "tenup_314811",
-      "name": "TCSM - OPEN MARS ADULTES & JEUNES",
-      "club": "Île-de-France",
-      "city": "Île-de-France",
-      "mins": 25,
-      "start": "2026-12-01",
-      "end": "2026-12-01",
-      "month": "2026-12",
-      "cat": "15/16",
-      "surface": "Dur / Terre",
-      "format": "Open",
-      "url": "https://tenup.fft.fr/tournoi/314811",
       "notes": "0.0 km • Ajouté automatiquement par le robot (Ten'Up)"
     },
     {
@@ -1009,8 +1009,8 @@
       "notes": "0.0 km • Ajouté automatiquement par le robot (Ten'Up)"
     },
     {
-      "id": "tenup_315800",
-      "name": "TCSM - OPEN AVRIL ADULTES & JEUNES",
+      "id": "tenup_314811",
+      "name": "TCSM - OPEN MARS ADULTES & JEUNES",
       "club": "Île-de-France",
       "city": "Île-de-France",
       "mins": 25,
@@ -1020,7 +1020,7 @@
       "cat": "15/16",
       "surface": "Dur / Terre",
       "format": "Open",
-      "url": "https://tenup.fft.fr/tournoi/315800",
+      "url": "https://tenup.fft.fr/tournoi/314811",
       "notes": "0.0 km • Ajouté automatiquement par le robot (Ten'Up)"
     },
     {
