@@ -1,9 +1,9 @@
-name: Veille Tournois Ten'Up
+name: Veille tournois Ten'Up
 
 on:
   schedule:
-    - cron: "0 */3 * * *" # Vérifie automatiquement toutes les 3 heures
-  workflow_dispatch:       # Permet de lancer un test manuel
+    - cron: "0 6 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -11,32 +11,29 @@ permissions:
 jobs:
   update:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Récupérer le dépôt
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Installer Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
 
       - name: Installer Playwright et Chromium
         run: |
           pip install playwright
-          playwright install chromium --with-deps
+          playwright install --with-deps chromium
 
-      - name: Lancer la veille Ten'Up
+      - name: Lancer le script
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
         run: python scripts/update_tournois.py
 
-      - name: Enregistrer les nouveaux tournois dans l'appli
+      - name: Enregistrer les changements
         run: |
-          git config user.name "TennisTrack Bot"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name "tennistrack-bot"
+          git config user.email "bot@users.noreply.github.com"
           git add tournois.json seen_tournois.json
-          git diff --staged --quiet || git commit -m "Auto update Ten'Up"
+          git diff --staged --quiet || git commit -m "Mise à jour des tournois"
           git push
