@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-10T07:53:02Z",
+  "updated_at": "2026-12-10T08:59:14Z",
   "updated_label": "10 déc. 2026",
   "source": "Base vérifiée + Robot automatique Ten'Up",
   "tournois": [
@@ -1516,6 +1516,21 @@
       "surface": "Dur / Terre",
       "format": "Tournoi",
       "url": "https://tenup.fft.fr/tournoi/324194",
+      "notes": "0.0 km • Ajouté automatiquement par le robot (Ten'Up)"
+    },
+    {
+      "id": "tenup_347982",
+      "name": "TOURNOI INTERNE COUBRON TENNIS CLUB",
+      "club": "Île-de-France",
+      "city": "Île-de-France",
+      "mins": 25,
+      "start": "2026-12-10",
+      "end": "2026-12-10",
+      "month": "2026-12",
+      "cat": "15/16",
+      "surface": "Dur / Terre",
+      "format": "Tournoi",
+      "url": "https://tenup.fft.fr/tournoi/347982",
       "notes": "0.0 km • Ajouté automatiquement par le robot (Ten'Up)"
     },
     {
