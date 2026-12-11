@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-11T07:44:04Z",
+  "updated_at": "2026-12-11T08:42:18Z",
   "updated_label": "11 déc. 2026",
   "source": "Base vérifiée + Robot automatique Ten'Up",
   "tournois": [
@@ -1201,6 +1201,21 @@
       "surface": "Dur / Terre",
       "format": "TMC",
       "url": "https://tenup.fft.fr/tournoi/329601",
+      "notes": "0.0 km • Ajouté automatiquement par le robot (Ten'Up)"
+    },
+    {
+      "id": "tenup_348223",
+      "name": "TOURNOI OPEN TCBVY GARCONS MARS",
+      "club": "Île-de-France",
+      "city": "Île-de-France",
+      "mins": 25,
+      "start": "2026-12-11",
+      "end": "2026-12-11",
+      "month": "2026-12",
+      "cat": "15/16",
+      "surface": "Dur / Terre",
+      "format": "Open",
+      "url": "https://tenup.fft.fr/tournoi/348223",
       "notes": "0.0 km • Ajouté automatiquement par le robot (Ten'Up)"
     },
     {
